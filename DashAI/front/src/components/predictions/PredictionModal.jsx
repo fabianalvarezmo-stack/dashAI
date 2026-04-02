@@ -22,6 +22,7 @@ import {
 } from "@mui/icons-material";
 import ModeSelector from "./ModeSelector";
 import DatasetSelector from "./DatasetSelector";
+import ForecastingOptions from "./ForecastingOptions";
 import ResultsTable from "./ResultsTable";
 import PredictionsTable from "./PredictionsTable";
 import ManualInput from "./ManualInput";
@@ -31,12 +32,18 @@ import {
   getPredictions,
   deletePrediction,
 } from "../../api/predict";
-import { getDatasetInfo, exportDatasetCsvByPath } from "../../api/datasets";
+import {
+  getDatasetInfo,
+  exportDatasetCsvByPath,
+  getDatasetTemporalInfo,
+  getDatasetTypes,
+  getDatasetSample,
+} from "../../api/datasets";
 import { enqueuePredictionJob } from "../../api/job";
 import { getModelSessionById } from "../../api/modelSession";
-import { getDatasetTypes, getDatasetSample } from "../../api/datasets";
 import { useSnackbar } from "notistack";
 import { useTranslation } from "react-i18next";
+import { getPredictionStatus } from "../../utils/predictionStatus";
 
 export default function PredictionModal({ isOpen, onClose, run }) {
   const [activeTab, setActiveTab] = useState(0);
@@ -57,6 +64,13 @@ export default function PredictionModal({ isOpen, onClose, run }) {
   const [loadingExperiment, setLoadingExperiment] = useState(true);
   const [sample, setSample] = useState(null);
 
+  // ── Forecasting-specific state ──
+  const [temporalInfo, setTemporalInfo] = useState(null);
+  const [forecastMode, setForecastMode] = useState("dataset"); // "auto-generate" | "dataset"
+  const [forecastPeriods, setForecastPeriods] = useState(null);
+
+  const isForecastingTask = experiment?.task_name === "ForecastingTask";
+
   const { enqueueSnackbar } = useSnackbar();
   const { t } = useTranslation(["prediction", "common"]);
 
@@ -72,6 +86,10 @@ export default function PredictionModal({ isOpen, onClose, run }) {
       setIsLoading(false);
       setManualRows([]);
       setSelectedPrediction(null);
+      // Reset forecasting state
+      setTemporalInfo(null);
+      setForecastMode("dataset");
+      setForecastPeriods(null);
     }
   }, [isOpen]);
 
@@ -114,21 +132,43 @@ export default function PredictionModal({ isOpen, onClose, run }) {
       }
     };
 
-    // Fetch experiment details
+    // Fetch experiment details + forecasting temporal info
     const fetchExperiment = async () => {
       setLoadingExperiment(true);
       try {
-        if (run && run.experiment_id) {
+        if (run && run.model_session_id) {
           const experimentData = await getModelSessionById(
             run.model_session_id,
           );
           setExperiment(experimentData);
+
           const datasetTypes = await getDatasetTypes(experimentData.dataset_id);
           setTypes(datasetTypes);
           const datasetSample = await getDatasetSample(
             experimentData.dataset_id,
           );
           setSample(datasetSample);
+
+          // ── Forecasting: fetch temporal info if applicable ──
+          if (experimentData.task_name === "ForecastingTask") {
+            try {
+              const inputCols = experimentData.input_columns || [];
+              // In forecasting, the first input column is the timestamp column
+              if (inputCols.length > 0 && experimentData.dataset_id) {
+                const timestampColumn =
+                  typeof inputCols === "string"
+                    ? JSON.parse(inputCols)[0]
+                    : inputCols[0];
+                const info = await getDatasetTemporalInfo(
+                  experimentData.dataset_id,
+                  timestampColumn,
+                );
+                setTemporalInfo(info);
+              }
+            } catch (error) {
+              console.error("Error fetching temporal info:", error);
+            }
+          }
         }
       } catch (error) {
         console.error("Error fetching experiment:", error);
@@ -144,32 +184,38 @@ export default function PredictionModal({ isOpen, onClose, run }) {
 
   // Handle prediction execution
   const submitPredictionJob = async () => {
-    // 1.- Set loading to true
     setIsLoading(true);
 
     try {
-      // 2.- Create a prediction in database
-      const prediction = await createPrediction(
-        run.id,
-        predictionMode === "dataset" ? selectedDataset.id : null,
-      );
+      // Determine dataset_id — null when auto-generating timestamps
+      const datasetId =
+        isForecastingTask && forecastMode === "auto-generate"
+          ? null
+          : predictionMode === "dataset"
+            ? (selectedDataset?.id ?? null)
+            : null;
 
-      // 3.- Enqueue prediction job
+      // 1. Create prediction record
+      const prediction = await createPrediction(run.id, datasetId);
+
+      // 2. Enqueue prediction job (with forecast_periods when applicable)
+      const periodsArg =
+        isForecastingTask && forecastMode === "auto-generate"
+          ? forecastPeriods
+          : undefined;
+
       await enqueuePredictionJob(
         prediction.id,
         predictionMode === "manual" ? manualRows : null,
+        periodsArg,
       );
       enqueueSnackbar(t("prediction:message.predictionJobSubmitted"), {
         variant: "success",
       });
 
-      // 4.- Change prediction status to Delivered
+      // 3. Update status and navigate
       prediction.status = 1; // Delivered
-
-      // 5.- Add prediction to the list
       setPredictions([prediction, ...predictions]);
-
-      // 6.- Set selected prediction to the new one and switch tab
       setSelectedPrediction(prediction);
       setActiveTab(1);
     } catch (error) {
@@ -178,7 +224,6 @@ export default function PredictionModal({ isOpen, onClose, run }) {
         variant: "error",
       });
     } finally {
-      // 7.- Set loading to false
       setIsLoading(false);
     }
   };
@@ -224,9 +269,9 @@ export default function PredictionModal({ isOpen, onClose, run }) {
             enqueueSnackbar(
               `${t("prediction:label.prediction")} ${
                 updated.id
-              } ${statusText.toLowerCase()}.`,
+              } ${getPredictionStatus(statusText, t).toLowerCase()}.`,
               {
-                variant: statusText === 3 ? "success" : "error", // Finished
+                variant: statusText === 3 ? "success" : "error",
               },
             );
             clearInterval(intervals[prediction.id]);
@@ -238,10 +283,9 @@ export default function PredictionModal({ isOpen, onClose, run }) {
             variant: "error",
           });
         }
-      }, 2000); // Every 2 seconds
+      }, 2000);
     });
 
-    // Cleanup
     return () => {
       Object.values(intervals).forEach((interval) => clearInterval(interval));
     };
@@ -283,6 +327,16 @@ export default function PredictionModal({ isOpen, onClose, run }) {
   };
 
   const canPredict = () => {
+    // ── Forecasting-specific logic ──
+    if (isForecastingTask) {
+      if (forecastMode === "auto-generate") {
+        return forecastPeriods != null && forecastPeriods > 0;
+      }
+      // forecastMode === "dataset": need a dataset selected
+      return selectedDataset !== null;
+    }
+
+    // ── Standard tasks ──
     if (predictionMode === "dataset") {
       return selectedDataset !== null;
     }
@@ -355,26 +409,52 @@ export default function PredictionModal({ isOpen, onClose, run }) {
           <>
             {viewMode === "input" ? (
               <Box>
-                <ModeSelector
-                  predictionMode={predictionMode}
-                  setPredictionMode={setPredictionMode}
-                />
-                {predictionMode === "dataset" ? (
-                  <DatasetSelector
-                    experiment={experiment}
-                    datasets={datasets}
-                    selectedDataset={selectedDataset}
-                    setSelectedDataset={setSelectedDataset}
-                  />
+                {/* ── Forecasting: show ForecastingOptions instead of ModeSelector ── */}
+                {isForecastingTask ? (
+                  <>
+                    <ForecastingOptions
+                      temporalInfo={temporalInfo}
+                      forecastMode={forecastMode}
+                      setForecastMode={setForecastMode}
+                      forecastPeriods={forecastPeriods}
+                      setForecastPeriods={setForecastPeriods}
+                      selectedDataset={selectedDataset}
+                    />
+                    {/* Show DatasetSelector only when forecasting uses dataset mode */}
+                    {forecastMode === "dataset" && (
+                      <DatasetSelector
+                        experiment={experiment}
+                        datasets={datasets}
+                        selectedDataset={selectedDataset}
+                        setSelectedDataset={setSelectedDataset}
+                      />
+                    )}
+                  </>
                 ) : (
-                  <ManualInput
-                    experiment={experiment}
-                    loading={loadingExperiment}
-                    types={types}
-                    sample={sample}
-                    manualInputData={manualRows}
-                    setManualInputData={setManualRows}
-                  />
+                  <>
+                    {/* ── Standard tasks: original mode selector ── */}
+                    <ModeSelector
+                      predictionMode={predictionMode}
+                      setPredictionMode={setPredictionMode}
+                    />
+                    {predictionMode === "dataset" ? (
+                      <DatasetSelector
+                        experiment={experiment}
+                        datasets={datasets}
+                        selectedDataset={selectedDataset}
+                        setSelectedDataset={setSelectedDataset}
+                      />
+                    ) : (
+                      <ManualInput
+                        experiment={experiment}
+                        loading={loadingExperiment}
+                        types={types}
+                        sample={sample}
+                        manualInputData={manualRows}
+                        setManualInputData={setManualRows}
+                      />
+                    )}
+                  </>
                 )}
               </Box>
             ) : (

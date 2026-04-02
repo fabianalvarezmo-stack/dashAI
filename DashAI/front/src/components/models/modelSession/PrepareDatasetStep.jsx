@@ -11,8 +11,10 @@ import {
 } from "@mui/material";
 import DivideDatasetColumns from "./DivideDatasetColumns";
 import SplitDatasetRows from "./SplitDatasetRows";
+import SplitDatasetTemporal from "./SplitDatasetTemporal";
 import {
   getDatasetInfo as getDatasetInfoRequest,
+  getDatasetTemporalInfo,
   getDatasetTypes as getDatasetTypesRequest,
 } from "../../../api/datasets";
 import { getComponents as getComponentsRequest } from "../../../api/component";
@@ -54,9 +56,13 @@ function PrepareDatasetStep({ newExp, setNewExp, setNextEnabled }) {
 
   const [columnsReady, setColumnsReady] = useState(false);
   const [columnsAreValid, setColumnsAreValid] = useState(false);
+  const [columnsValidationError, setColumnsValidationError] = useState("");
   const [shuffle, setShuffle] = useState(true);
   const [stratify, setStratify] = useState(false);
   const [seed, setSeed] = useState(42);
+  const [gap, setGap] = useState(0);
+  const [temporalInfo, setTemporalInfo] = useState(null);
+  const [temporalInfoLoading, setTemporalInfoLoading] = useState(false);
 
   const defaultParitionsIndex = {
     train: [],
@@ -81,6 +87,7 @@ function PrepareDatasetStep({ newExp, setNewExp, setNextEnabled }) {
     RANDOM: "random",
     MANUAL: "manual",
     PREDEFINED: "predefined",
+    TEMPORAL: "temporal",
   };
   const [splitType, setSplitType] = useState("");
 
@@ -190,11 +197,13 @@ function PrepareDatasetStep({ newExp, setNewExp, setNextEnabled }) {
       datasetInfo.column_names.length === 0
     ) {
       setColumnsAreValid(false);
+      setColumnsValidationError("");
       return;
     }
 
     if (inputColumnNames.length === 0 || outputColumnNames.length === 0) {
       setColumnsAreValid(false);
+      setColumnsValidationError("");
       return;
     }
 
@@ -205,7 +214,9 @@ function PrepareDatasetStep({ newExp, setNewExp, setNextEnabled }) {
         inputColumnNames,
         outputColumnNames,
       );
-      setColumnsAreValid(validation.dataset_status === "valid");
+      const isValid = validation.dataset_status === "valid";
+      setColumnsAreValid(isValid);
+      setColumnsValidationError(isValid ? "" : validation.error || "");
     } catch (error) {
       enqueueSnackbar(t("experiments:error.errorFetchingColumnsValidation"));
       if (error.response) {
@@ -216,6 +227,7 @@ function PrepareDatasetStep({ newExp, setNewExp, setNextEnabled }) {
         console.error("Unknown Error", error.message);
       }
       setColumnsAreValid(false);
+      setColumnsValidationError("");
     }
   };
 
@@ -228,29 +240,39 @@ function PrepareDatasetStep({ newExp, setNewExp, setNextEnabled }) {
       return;
     }
 
+    const effectiveSplitType = isForecastingTask
+      ? SPLIT_TYPES.TEMPORAL
+      : splitType;
+
     const updatedExpData = {
       ...newExp,
       input_columns: inputColumnNames,
       output_columns: outputColumnNames,
     };
 
-    if (splitType === SPLIT_TYPES.MANUAL) {
+    if (effectiveSplitType === SPLIT_TYPES.MANUAL) {
       updatedExpData.splits = {
         ...rowsPartitionsIndex,
-        splitType: splitType,
+        splitType: effectiveSplitType,
       };
-    } else if (splitType === SPLIT_TYPES.RANDOM) {
+    } else if (effectiveSplitType === SPLIT_TYPES.RANDOM) {
       updatedExpData.splits = {
         ...rowsPartitionsPercentage,
         shuffle: shuffle,
         stratify: stratify,
         seed: seed === "" || seed == null ? 42 : Number(seed),
-        splitType: splitType,
+        splitType: effectiveSplitType,
       };
-    } else if (splitType === SPLIT_TYPES.PREDEFINED) {
+    } else if (effectiveSplitType === SPLIT_TYPES.PREDEFINED) {
       updatedExpData.splits = {
         ...datasetPartitionsIndex,
-        splitType: splitType,
+        splitType: effectiveSplitType,
+      };
+    } else if (effectiveSplitType === SPLIT_TYPES.TEMPORAL) {
+      updatedExpData.splits = {
+        ...rowsPartitionsPercentage,
+        gap: gap,
+        splitType: effectiveSplitType,
       };
     }
     setNewExp(updatedExpData);
@@ -267,7 +289,6 @@ function PrepareDatasetStep({ newExp, setNewExp, setNextEnabled }) {
   useEffect(() => {
     if (
       columnsReady &&
-      splitsReady &&
       datasetInfo &&
       datasetInfo.column_names &&
       datasetInfo.column_names.length > 0
@@ -275,14 +296,9 @@ function PrepareDatasetStep({ newExp, setNewExp, setNextEnabled }) {
       validateColumns();
     } else {
       setColumnsAreValid(false);
+      setColumnsValidationError("");
     }
-  }, [
-    columnsReady,
-    splitsReady,
-    inputColumnNames,
-    outputColumnNames,
-    datasetInfo,
-  ]);
+  }, [columnsReady, inputColumnNames, outputColumnNames, datasetInfo]);
 
   useEffect(() => {
     if (columnsAreValid && splitsReady && columnsReady) {
@@ -299,6 +315,7 @@ function PrepareDatasetStep({ newExp, setNewExp, setNextEnabled }) {
     shuffle,
     stratify,
     seed,
+    gap,
     inputColumnNames,
     outputColumnNames,
   ]);
@@ -307,6 +324,49 @@ function PrepareDatasetStep({ newExp, setNewExp, setNextEnabled }) {
     getDatasetInfo();
     getTaskRequirements();
   }, []);
+
+  // Check if current task is ForecastingTask
+  const isForecastingTask = taskRequirements.name === "ForecastingTask";
+
+  // Set split type to TEMPORAL for forecasting tasks
+  useEffect(() => {
+    if (isForecastingTask && splitType !== SPLIT_TYPES.TEMPORAL) {
+      setSplitType(SPLIT_TYPES.TEMPORAL);
+    }
+  }, [isForecastingTask, splitType]);
+
+  // Fetch temporal info when input columns change for forecasting tasks
+  useEffect(() => {
+    const fetchTemporalInfo = async () => {
+      if (
+        !isForecastingTask ||
+        inputColumnNames.length === 0 ||
+        !newExp.dataset?.id
+      ) {
+        setTemporalInfo(null);
+        return;
+      }
+
+      // Use the first input column as the timestamp column
+      const timestampColumn = inputColumnNames[0];
+
+      setTemporalInfoLoading(true);
+      try {
+        const info = await getDatasetTemporalInfo(
+          newExp.dataset.id,
+          timestampColumn,
+        );
+        setTemporalInfo(info);
+      } catch (error) {
+        console.error("Error fetching temporal info:", error);
+        setTemporalInfo(null);
+      } finally {
+        setTemporalInfoLoading(false);
+      }
+    };
+
+    fetchTemporalInfo();
+  }, [isForecastingTask, inputColumnNames, newExp.dataset?.id]);
 
   const renderTypesAsChips = (typesList) => {
     if (!typesList || typesList.length === 0) {
@@ -345,6 +405,12 @@ function PrepareDatasetStep({ newExp, setNewExp, setNextEnabled }) {
     );
   };
 
+  const alertTitleKey = columnsAreValid
+    ? "experiments:label.columnsValidRequirements"
+    : columnsValidationError
+      ? "experiments:label.datasetInvalidForTask"
+      : "experiments:label.columnsInvalidRequirements";
+
   return (
     <React.Fragment>
       <Alert
@@ -354,12 +420,7 @@ function PrepareDatasetStep({ newExp, setNewExp, setNextEnabled }) {
       >
         <AlertTitle>
           {taskRequirements
-            ? t(
-                columnsAreValid
-                  ? "experiments:label.columnsValidRequirements"
-                  : "experiments:label.columnsInvalidRequirements",
-                { taskName: taskRequirements.display_name },
-              )
+            ? t(alertTitleKey, { taskName: taskRequirements.display_name })
             : null}
         </AlertTitle>
         <Grid container spacing={2}>
@@ -414,6 +475,17 @@ function PrepareDatasetStep({ newExp, setNewExp, setNextEnabled }) {
             </Box>
           </Grid>
         </Grid>
+        {!columnsAreValid && columnsValidationError ? (
+          <Box sx={{ mt: 1.5 }}>
+            <strong>{t("experiments:label.validationDetails")}:</strong>{" "}
+            {columnsValidationError}
+          </Box>
+        ) : null}
+        {isForecastingTask ? (
+          <Box sx={{ mt: 1.5 }}>
+            {t("experiments:label.forecastingValidationHint")}
+          </Box>
+        ) : null}
       </Alert>
       {!infoLoading && datasetInfo.nan ? (
         Object.values(datasetInfo.nan).some((v) => v > 0) ? (
@@ -449,23 +521,36 @@ function PrepareDatasetStep({ newExp, setNewExp, setNextEnabled }) {
             }
           />
 
-          <SplitDatasetRows
-            datasetInfo={datasetInfo}
-            rowsPartitionsIndex={rowsPartitionsIndex}
-            setRowsPartitionsIndex={setRowsPartitionsIndex}
-            rowsPartitionsPercentage={rowsPartitionsPercentage}
-            setRowsPartitionsPercentage={setRowsPartitionsPercentage}
-            setSplitsReady={setSplitsReady}
-            splitType={splitType}
-            setSplitType={setSplitType}
-            SPLIT_TYPES={SPLIT_TYPES}
-            shuffle={shuffle}
-            setShuffle={setShuffle}
-            stratify={stratify}
-            setStratify={setStratify}
-            seed={seed}
-            setSeed={setSeed}
-          />
+          {isForecastingTask ? (
+            <SplitDatasetTemporal
+              datasetInfo={datasetInfo}
+              rowsPartitionsPercentage={rowsPartitionsPercentage}
+              setRowsPartitionsPercentage={setRowsPartitionsPercentage}
+              setSplitsReady={setSplitsReady}
+              gap={gap}
+              setGap={setGap}
+              temporalInfo={temporalInfo}
+              temporalInfoLoading={temporalInfoLoading}
+            />
+          ) : (
+            <SplitDatasetRows
+              datasetInfo={datasetInfo}
+              rowsPartitionsIndex={rowsPartitionsIndex}
+              setRowsPartitionsIndex={setRowsPartitionsIndex}
+              rowsPartitionsPercentage={rowsPartitionsPercentage}
+              setRowsPartitionsPercentage={setRowsPartitionsPercentage}
+              setSplitsReady={setSplitsReady}
+              splitType={splitType}
+              setSplitType={setSplitType}
+              SPLIT_TYPES={SPLIT_TYPES}
+              shuffle={shuffle}
+              setShuffle={setShuffle}
+              stratify={stratify}
+              setStratify={setStratify}
+              seed={seed}
+              setSeed={setSeed}
+            />
+          )}
         </Grid>
       ) : (
         <Box sx={{ display: "flex", justifyContent: "center" }}>

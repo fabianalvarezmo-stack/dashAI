@@ -1,7 +1,22 @@
+import math
+
 from kink import di
 
 from DashAI.back.metrics.base_metric import BaseMetric
 from DashAI.back.metrics.classification_metric import ClassificationMetric
+
+
+def sanitize_metric_value(value):
+    """Convert non-JSON-serializable float values to None.
+
+    JSON doesn't support NaN, Infinity, or -Infinity, so we convert
+    these to None which becomes null in JSON.
+    """
+    if value is None:
+        return None
+    if isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
+        return None
+    return value
 
 
 class ModelFactory:
@@ -257,29 +272,60 @@ class ModelFactory:
         results = {}
         for split in ["train", "validation", "test"]:
             split_results = {}
+
+            # Skip empty splits
             if x[split].shape[0] == 0:
                 split_results = {metric.__name__: None for metric in metrics}
                 results[split] = split_results
                 continue
-            predictions = self.model.predict(x[split])
+
+            # Predict — wrapped in try/except for forecasting models
+            # where a split may be too small for the window_size
+            try:
+                predictions = self.model.predict(x[split])
+            except Exception as e:
+                print(
+                    f"[ModelFactory] ⚠️  Prediction failed for {split} split: {e}. "
+                    f"Setting all metrics to null."
+                )
+                for metric in metrics:
+                    split_results[metric.__name__] = None
+                results[split] = split_results
+                continue
+
+            # Transform y using model's own method (upstream convention)
             if hasattr(self.model, "prepare_output"):
                 transformed_y = self.model.prepare_output(y[split])
             else:
                 transformed_y = self.model.prepare_dataset(y[split])
-            for metric in metrics:
-                if (
-                    isinstance(metric, type)
-                    and issubclass(metric, ClassificationMetric)
-                    and "multiclass" in metric.score.__code__.co_varnames
-                    and multiclass is not None
-                ):
-                    score = metric.score(
-                        transformed_y, predictions, multiclass=multiclass
-                    )
-                else:
-                    score = metric.score(transformed_y, predictions)
 
-                split_results[metric.__name__] = score
+            for metric in metrics:
+                try:
+                    if (
+                        isinstance(metric, type)
+                        and issubclass(metric, ClassificationMetric)
+                        and "multiclass" in metric.score.__code__.co_varnames
+                        and multiclass is not None
+                    ):
+                        score = metric.score(
+                            transformed_y, predictions, multiclass=multiclass
+                        )
+                    else:
+                        score = metric.score(transformed_y, predictions)
+
+                    # Sanitize score to ensure JSON compatibility
+                    split_results[metric.__name__] = sanitize_metric_value(score)
+                except ValueError as e:
+                    # Handle case where all predictions are NaN
+                    if "All values are NaN" in str(e):
+                        print(
+                            f"[ModelFactory] ⚠️  {split}/{metric.__name__}: "
+                            f"All predictions are NaN (split too small?). "
+                            f"Setting metric to null."
+                        )
+                        split_results[metric.__name__] = None
+                    else:
+                        raise
 
             results[split] = split_results
 

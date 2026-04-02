@@ -27,6 +27,9 @@ import {
   getExplainers,
 } from "../../api/explainer";
 import { enqueueExplainerJob as enqueueExplainerJobRequest } from "../../api/job";
+import { getRunById } from "../../api/run";
+import { getModelSessionById } from "../../api/modelSession";
+import { getDatasetTemporalInfo } from "../../api/datasets";
 
 import ConfigureExplainerStep from "./ConfigureExplainerStep";
 import SetNameAndExplainerStep from "./SetNameAndExplainerStep";
@@ -92,10 +95,15 @@ export default function NewGlobalExplainerModal({
   const [nextEnabled, setNextEnabled] = useState(false);
   const [newGlobalExpl, setNewGlobalExpl] = useState(defaultNewGlobalExpl);
   const [existingGlobalExplainers, setExistingGlobalExplainers] = useState([]);
+  const [temporalInfo, setTemporalInfo] = useState(null);
+  const [temporalInfoLoading, setTemporalInfoLoading] = useState(false);
+  const [modelName, setModelName] = useState(null);
   const [existingGlobalExplainersLoaded, setExistingGlobalExplainersLoaded] =
     useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
+
+  const isForecastingTask = taskName === "ForecastingTask";
 
   const { updateFlag: updateExplainers } = useUpdateFlag({
     flag: flags.EXPLAINERS,
@@ -113,12 +121,50 @@ export default function NewGlobalExplainerModal({
     }
   };
 
+  // Fetch temporal info for forecasting tasks
+  const fetchTemporalInfo = async () => {
+    if (!isForecastingTask || !runId) return;
+
+    setTemporalInfoLoading(true);
+    try {
+      const run = await getRunById(runId.toString());
+      setModelName(run.name);
+
+      const experiment = await getModelSessionById(
+        run.model_session_id.toString(),
+      );
+
+      // For forecasting, the first input column is the timestamp column
+      const inputCols = experiment.input_columns || [];
+      if (inputCols.length > 0 && experiment.dataset_id) {
+        const timestampColumn = inputCols[0];
+        console.log(
+          "[NewGlobalExplainerModal] Fetching temporal info with timestamp column:",
+          timestampColumn,
+        );
+
+        const info = await getDatasetTemporalInfo(
+          experiment.dataset_id,
+          timestampColumn,
+        );
+        setTemporalInfo(info);
+      }
+    } catch (error) {
+      console.error("Error fetching temporal info for explainer:", error);
+    } finally {
+      setTemporalInfoLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (open) {
       setExistingGlobalExplainersLoaded(false);
       loadExistingExplainers();
+      if (isForecastingTask) {
+        fetchTemporalInfo();
+      }
     }
-  }, [open]);
+  }, [open, isForecastingTask]);
 
   useEffect(() => {
     if (!open || !existingGlobalExplainersLoaded || newGlobalExpl.name.trim()) {
@@ -213,6 +259,8 @@ export default function NewGlobalExplainerModal({
     setOpen(false);
     setNewGlobalExpl(defaultNewGlobalExpl);
     setNextEnabled(false);
+    setTemporalInfo(null);
+    setModelName(null);
   };
 
   const handleStepButton = (stepIndex) => () => {
@@ -342,6 +390,10 @@ export default function NewGlobalExplainerModal({
             setNextEnabled={setNextEnabled}
             scope={"global"}
             formSubmitRef={formSubmitRef}
+            temporalInfo={temporalInfo}
+            temporalInfoLoading={temporalInfoLoading}
+            modelName={modelName}
+            isForecastingTask={isForecastingTask}
           />
         )}
       </DialogContent>

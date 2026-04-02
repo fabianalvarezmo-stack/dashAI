@@ -39,4 +39,14 @@ def prepare_to_metric(
     true_values = np.array(y.to_pandas().to_numpy().flatten())
     pred_values = np.array(y_pred).flatten()
 
+    # Filter out NaN values (common in forecasting with lag features)
+    valid_mask = ~(np.isnan(true_values) | np.isnan(pred_values))
+    n_nan = np.sum(~valid_mask)
+    if n_nan > 0:
+        true_values = true_values[valid_mask]
+        pred_values = pred_values[valid_mask]
+
+    if len(true_values) == 0:
+        raise ValueError("All values are NaN after filtering. Cannot compute metrics.")
+
     return true_values, pred_values

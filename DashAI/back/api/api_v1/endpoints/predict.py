@@ -1,5 +1,6 @@
 import json
 import logging
+import math
 from typing import TYPE_CHECKING, Dict, List
 
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -20,6 +21,20 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session, sessionmaker
 
     from DashAI.back.dependencies.registry.component_registry import ComponentRegistry
+
+
+def sanitize_for_json(value):
+    """Convert NaN/Inf float values to None for JSON serialization."""
+    if isinstance(value, dict):
+        return {k: sanitize_for_json(v) for k, v in value.items()}
+    elif isinstance(value, list):
+        return [sanitize_for_json(item) for item in value]
+    elif isinstance(value, float):
+        if math.isnan(value) or math.isinf(value):
+            return None
+        return value
+    return value
+
 
 logging.basicConfig(level=logging.DEBUG)
 logger = logging.getLogger(__name__)

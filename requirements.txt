@@ -46,4 +46,6 @@ greenery==3.2
 xlrd
 filetype
 torchmetrics
+prophet
+statsmodels
 pywebview

@@ -3,9 +3,12 @@
 import logging
 import os
 
+import numpy as np
+import pandas as pd
+import pyarrow as pa
 from beartype import beartype
 from beartype.typing import Dict, List, Literal, Optional, Tuple, Union
-from datasets import Dataset
+from datasets import Dataset, DatasetDict
 
 from DashAI.back.types.categorical import Categorical
 from DashAI.back.types.dashai_data_type import DashAIDataType
@@ -523,7 +526,6 @@ class DashAIDataset(Dataset):
         Dict
             A dictionary with selected samples.
         """
-        import numpy as np
 
         if n > len(self):
             raise ValueError(
@@ -697,7 +699,6 @@ def transform_dataset_with_schema(
     DashAIDataset
         - The updated dataset with new type information
     """
-    import pyarrow as pa  # local import
 
     table = get_arrow_table(dataset)
     dai_table = {}
@@ -789,8 +790,6 @@ def save_dataset(
 
     import json
 
-    import pyarrow as pa  # local import
-
     table = get_arrow_table(dataset)
     data_filepath = os.path.join(path, "data.arrow")
     with pa.OSFile(data_filepath, "wb") as sink:
@@ -828,8 +827,6 @@ def load_dataset(dataset_path: Union[str, os.PathLike]) -> DashAIDataset:
     """
 
     import json
-
-    import pyarrow as pa  # local import
 
     data_filepath = os.path.join(dataset_path, "data.arrow")
     with pa.OSFile(data_filepath, "rb") as source:
@@ -960,7 +957,6 @@ def split_indexes(
     # Generate shuffled indexes
     if seed is None:
         seed = 42
-    import numpy as np
     from sklearn.model_selection import train_test_split
 
     indexes = np.arange(total_rows)
@@ -1045,7 +1041,6 @@ def split_dataset(
     ValueError
         Must provide all indexes or none.
     """
-    import numpy as np
 
     if all(idx is None for idx in [train_indexes, test_indexes, val_indexes]):
         from datasets import DatasetDict
@@ -1278,8 +1273,6 @@ def get_columns_spec(dataset_path: str) -> Dict[str, Dict]:
         Dict with the columns and types
     """
     data_filepath = os.path.join(dataset_path, "data.arrow")
-
-    import pyarrow as pa  # local import
 
     with pa.OSFile(data_filepath, "rb") as source:
         reader = pa.ipc.open_file(source)
@@ -1520,7 +1513,6 @@ def modify_table(
     DashAIDataset
         The modified dataset with the updated column type.
     """
-    import pyarrow as pa
 
     original_table = dataset.arrow_table
     updated_columns = {}
@@ -1554,3 +1546,236 @@ def modify_table(
     new_types = types if types else dataset.types
 
     return DashAIDataset(new_table, splits=dataset.splits, types=new_types)
+
+
+@beartype
+def split_dataset_temporal(
+    dataset: DashAIDataset,
+    train_size: Union[int, float] = 0.7,
+    val_size: Union[int, float] = 0.15,
+    test_size: Union[int, float] = 0.15,
+    gap: int = 0,
+    timestamp_col: str = "ds",
+    min_train_size: int = 50,
+    min_val_size: int = 10,
+    min_test_size: int = 10,
+) -> DatasetDict:
+    """Time-aware data splitting for forecasting tasks.
+
+    Unlike random splitting, this maintains temporal order:
+    - Training data comes first chronologically
+    - Validation data follows training data
+    - Test data comes last
+    - No data leakage from future to past
+
+    Parameters
+    ----------
+    dataset : DashAIDataset
+        Dataset to split (must be sorted by timestamp)
+    train_size : Union[int, float]
+        Size of training set. If float, interpreted as proportion.
+    val_size : Union[int, float]
+        Size of validation set. If float, interpreted as proportion.
+    test_size : Union[int, float]
+        Size of test set. If float, interpreted as proportion.
+    gap : int
+        Number of periods to skip between splits to avoid data leakage.
+    timestamp_col : str
+        Name of timestamp column for ordering
+    min_train_size : int
+        Minimum number of training samples required
+    min_val_size : int
+        Minimum number of validation samples required
+    min_test_size : int
+        Minimum number of test samples required
+
+    Returns
+    -------
+    DatasetDict
+        Dictionary with 'train', 'validation', 'test' splits
+
+    Raises
+    ------
+    ValueError
+        If insufficient data for splits or validation fails
+    """
+    n_samples = dataset.num_rows
+
+    # Calculate actual split sizes from proportions or absolute values
+    if isinstance(train_size, float):
+        train_size = int(n_samples * train_size)
+    if isinstance(val_size, float):
+        val_size = int(n_samples * val_size)
+    if isinstance(test_size, float):
+        test_size = int(n_samples * test_size)
+
+    # Adjust for gaps
+    total_with_gaps = train_size + val_size + test_size + (2 * gap)
+
+    if total_with_gaps > n_samples:
+        # Proportionally reduce sizes to fit
+        available = n_samples - (2 * gap)
+        scale_factor = available / (train_size + val_size + test_size)
+
+        train_size = max(min_train_size, int(train_size * scale_factor))
+        val_size = max(min_val_size, int(val_size * scale_factor))
+        test_size = max(min_test_size, int(test_size * scale_factor))
+
+    # Validate minimum sizes
+    if train_size < min_train_size:
+        raise ValueError(
+            f"Training set too small: {train_size} < {min_train_size}. "
+            f"Need more data or smaller validation/test sets."
+        )
+
+    if val_size < min_val_size:
+        raise ValueError(
+            f"Validation set too small: {val_size} < {min_val_size}. "
+            f"Need more data or smaller test set."
+        )
+
+    if test_size < min_test_size:
+        raise ValueError(
+            f"Test set too small: {test_size} < {min_test_size}. Need more data."
+        )
+
+    # Ensure dataset is sorted by timestamp
+    df_raw = dataset.to_pandas()
+    if isinstance(df_raw, pd.DataFrame):
+        dataset_df = df_raw
+    else:
+        # Handle iterator case
+        dataset_df = pd.concat(df_raw, ignore_index=True)
+
+    if timestamp_col in dataset_df.columns:
+        dataset_df = dataset_df.sort_values(timestamp_col).reset_index(drop=True)
+
+    # Calculate split indices with gaps
+    train_end = train_size
+    val_start = train_end + gap
+    val_end = val_start + val_size
+    test_start = val_end + gap
+    test_end = test_start + test_size
+
+    if test_end > n_samples:
+        raise ValueError(
+            f"Not enough data for splits with gaps. Need {test_end} samples, "
+            f"have {n_samples}. Try reducing gap or split sizes."
+        )
+
+    # Create splits
+    # Split the dataset
+    train_df = dataset_df.iloc[:train_end]
+    val_df = dataset_df.iloc[val_start:val_end]
+    test_df = dataset_df.iloc[test_start:test_end]
+
+    # Convert back to DashAI datasets
+    train_dataset = to_dashai_dataset(Dataset.from_pandas(train_df))
+    val_dataset = to_dashai_dataset(Dataset.from_pandas(val_df))
+    test_dataset = to_dashai_dataset(Dataset.from_pandas(test_df))
+
+    # Log split information
+    if timestamp_col in dataset_df.columns:
+        log.info("✅ Temporal split completed:")
+        log.info(
+            f"   Train: {len(train_df)} samples "
+            f"({dataset_df[timestamp_col].iloc[0]} to "
+            f"{dataset_df[timestamp_col].iloc[train_end - 1]})"
+        )
+        log.info(
+            f"   Validation: {len(val_df)} samples "
+            f"({dataset_df[timestamp_col].iloc[val_start]} to "
+            f"{dataset_df[timestamp_col].iloc[val_end - 1]})"
+        )
+        log.info(
+            f"   Test: {len(test_df)} samples "
+            f"({dataset_df[timestamp_col].iloc[test_start]} to "
+            f"{dataset_df[timestamp_col].iloc[test_end - 1]})"
+        )
+        if gap > 0:
+            log.info(f"   Gap: {gap} periods between splits")
+    else:
+        log.info(
+            f"✅ Temporal split completed: "
+            f"Train={len(train_df)}, Val={len(val_df)}, Test={len(test_df)}"
+        )
+
+    return DatasetDict(
+        {"train": train_dataset, "validation": val_dataset, "test": test_dataset}
+    )
+
+
+@beartype
+def prepare_for_forecasting_experiment(
+    dataset: DashAIDataset,
+    splits: dict,
+    timestamp_col: str = "ds",
+    output_columns: List[str] = None,
+) -> Tuple[DatasetDict, Dict]:
+    """Prepare dataset for forecasting experiment with temporal splits.
+
+    Parameters
+    ----------
+    dataset : DashAIDataset
+        Dataset to prepare for forecasting
+    splits : dict
+        Split configuration from frontend
+    timestamp_col : str
+        Name of timestamp column
+    output_columns : List[str]
+        Output columns (for compatibility)
+
+    Returns
+    -------
+    Tuple[DatasetDict, Dict]
+        Prepared dataset and split indices
+    """
+    splitType = splits.get("splitType")
+
+    if splitType in {"manual", "predefined"}:
+        # Preserve explicit user-defined splits for compatibility.
+        prepared_dataset, split_indices = prepare_for_model_session(
+            dataset, splits, output_columns or []
+        )
+        train_indexes = split_indices["train_indexes"]
+        test_indexes = split_indices["test_indexes"]
+        val_indexes = split_indices["val_indexes"]
+    else:
+        if splitType != "temporal":
+            log.warning(
+                "ForecastingTask received splitType=%r. "
+                "Falling back to temporal split to avoid data leakage.",
+                splitType,
+            )
+
+        train_size = splits.get("train", 0.7)
+        val_size = splits.get("validation", 0.15)
+        test_size = splits.get("test", 0.15)
+        gap = splits.get("gap", 0)
+
+        prepared_dataset = split_dataset_temporal(
+            dataset,
+            train_size=train_size,
+            val_size=val_size,
+            test_size=test_size,
+            gap=gap,
+            timestamp_col=timestamp_col,
+        )
+
+        # Keep compatibility with the rest of the system by exposing indices
+        # relative to the temporally ordered full dataset.
+        train_len = len(prepared_dataset["train"])
+        val_len = len(prepared_dataset["validation"])
+        test_len = len(prepared_dataset["test"])
+
+        train_indexes = list(range(train_len))
+        val_start = train_len + gap
+        val_indexes = list(range(val_start, val_start + val_len))
+        test_start = val_start + val_len + gap
+        test_indexes = list(range(test_start, test_start + test_len))
+
+    return prepared_dataset, {
+        "train_indexes": train_indexes,
+        "test_indexes": test_indexes,
+        "val_indexes": val_indexes,
+    }

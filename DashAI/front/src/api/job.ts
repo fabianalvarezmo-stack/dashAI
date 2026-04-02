@@ -35,9 +35,14 @@ export const getJobStatus = async (jobId: string): Promise<any> => {
   return response.data;
 };
 
-export const enqueueRunnerJob = async (runId: number): Promise<object> => {
+export const enqueueRunnerJob = async (
+  runId: number,
+  taskName?: string,
+): Promise<object> => {
+  const jobType =
+    taskName === "ForecastingTask" ? "ForecastingJob" : "ModelJob";
   const data = {
-    job_type: "ModelJob",
+    job_type: jobType,
     kwargs: { run_id: runId },
   };
   const formData = new FormData();
@@ -123,6 +128,7 @@ export const enqueueExplorerJob = async (
 export const enqueuePredictionJob = async (
   prediction_id: number,
   manual_input_data?: object[],
+  forecast_periods?: number,
 ): Promise<object> => {
   const formData = new FormData();
 
@@ -138,9 +144,16 @@ export const enqueuePredictionJob = async (
     return cleanObj;
   });
 
+  const kwargs: any = { prediction_id, manual_input_data: simpleManualData };
+
+  // Add forecast_periods only if provided (for ForecastingTask)
+  if (forecast_periods !== undefined && forecast_periods > 0) {
+    kwargs.forecast_periods = forecast_periods;
+  }
+
   const data = {
     job_type: "PredictJob",
-    kwargs: { prediction_id, manual_input_data: simpleManualData },
+    kwargs,
   };
 
   formData.append("job_type", data.job_type);

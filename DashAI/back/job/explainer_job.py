@@ -416,43 +416,66 @@ class ExplainerJob(BaseJob):
                     ) from e
                 try:
                     splits = json.loads(run.split_indexes)
-                    loaded_dataset = split_dataset(
-                        loaded_dataset,
-                        train_indexes=splits["train_indexes"],
-                        test_indexes=splits["test_indexes"],
-                        val_indexes=splits["val_indexes"],
-                    )
 
-                    prepared_dataset = task.prepare_for_task(
-                        dataset=loaded_dataset,
-                        input_columns=self.input_columns,
-                        output_columns=self.output_columns,
-                    )
-                    data = select_columns(
-                        prepared_dataset,
-                        self.input_columns,
-                        self.output_columns,
-                    )
+                    if model_session.task_name == "ForecastingTask":
+                        # For forecasting: prepare full dataset BEFORE splitting
+                        # (preserves all data points for temporal integrity)
+                        prepared_dataset = task.prepare_for_task(
+                            dataset=loaded_dataset,
+                            input_columns=self.input_columns,
+                            output_columns=self.output_columns,
+                        )
 
-                    data_x = split_dataset(
-                        data[0],
-                        train_indexes=splits["train_indexes"],
-                        test_indexes=splits["test_indexes"],
-                        val_indexes=splits["val_indexes"],
-                    )
-                    data_y = split_dataset(
-                        data[1],
-                        train_indexes=splits["train_indexes"],
-                        test_indexes=splits["test_indexes"],
-                        val_indexes=splits["val_indexes"],
-                    )
-                    for split_name in data_x:
-                        data_x[split_name] = trained_model.prepare_dataset(
-                            data_x[split_name], is_fit=False
+                        data = select_columns(
+                            prepared_dataset,
+                            self.input_columns,
+                            self.output_columns,
                         )
-                        data_y[split_name] = trained_model.prepare_output(
-                            data_y[split_name], is_fit=False
+
+                        data_x = split_dataset(
+                            data[0],
+                            train_indexes=splits["train_indexes"],
+                            test_indexes=splits["test_indexes"],
+                            val_indexes=splits["val_indexes"],
                         )
+                        data_y = split_dataset(
+                            data[1],
+                            train_indexes=splits["train_indexes"],
+                            test_indexes=splits["test_indexes"],
+                            val_indexes=splits["val_indexes"],
+                        )
+                    else:
+                        # For other tasks: standard flow
+                        prepared_dataset = task.prepare_for_task(
+                            dataset=loaded_dataset,
+                            input_columns=self.input_columns,
+                            output_columns=self.output_columns,
+                        )
+                        data = select_columns(
+                            prepared_dataset,
+                            self.input_columns,
+                            self.output_columns,
+                        )
+
+                        data_x = split_dataset(
+                            data[0],
+                            train_indexes=splits["train_indexes"],
+                            test_indexes=splits["test_indexes"],
+                            val_indexes=splits["val_indexes"],
+                        )
+                        data_y = split_dataset(
+                            data[1],
+                            train_indexes=splits["train_indexes"],
+                            test_indexes=splits["test_indexes"],
+                            val_indexes=splits["val_indexes"],
+                        )
+                        for split_name in data_x:
+                            data_x[split_name] = trained_model.prepare_dataset(
+                                data_x[split_name], is_fit=False
+                            )
+                            data_y[split_name] = trained_model.prepare_output(
+                                data_y[split_name], is_fit=False
+                            )
 
                 except Exception as e:
                     log.exception(e)

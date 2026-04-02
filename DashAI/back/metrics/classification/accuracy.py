@@ -12,7 +12,12 @@ if TYPE_CHECKING:
 
 
 class Accuracy(ClassificationMetric):
-    """Accuracy metric to classification tasks."""
+    """Accuracy metric to classification tasks.
+
+    Higher accuracy values are better (range: 0.0 to 1.0).
+    """
+
+    HIGHER_IS_BETTER = True
 
     DESCRIPTION: str = (
         "Proportion of correct predictions over all samples, "

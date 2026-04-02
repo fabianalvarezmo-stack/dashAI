@@ -60,12 +60,31 @@ from DashAI.back.converters.simple_converters.character_replacer import (
     CharacterReplacer,
 )
 from DashAI.back.converters.simple_converters.column_remover import ColumnRemover
+
+# Forecasting converters
+from DashAI.back.converters.simple_converters.extend_time_series_converter import (
+    ExtendTimeSeriesConverter,
+)
 from DashAI.back.converters.simple_converters.nan_remover import NanRemover
+from DashAI.back.converters.simple_converters.time_series_window_converter import (
+    TimeSeriesWindowConverter,
+)
 
 # DataLoaders
 from DashAI.back.dataloaders.classes.csv_dataloader import CSVDataLoader
 from DashAI.back.dataloaders.classes.excel_dataloader import ExcelDataLoader
 from DashAI.back.dataloaders.classes.json_dataloader import JSONDataLoader
+
+# Forecasting explainers
+from DashAI.back.explainability.explainers.forecasting_explainers.forecast_decomposition import (  # noqa: E501
+    ForecastDecomposition,
+)
+from DashAI.back.explainability.explainers.forecasting_explainers.forecast_feature_importance import (  # noqa: E501
+    ForecastFeatureImportance,
+)
+from DashAI.back.explainability.explainers.forecasting_explainers.forecast_uncertainty import (  # noqa: E501
+    ForecastUncertainty,
+)
 
 # Explainers
 from DashAI.back.explainability.explainers.kernel_shap import KernelShap
@@ -99,6 +118,9 @@ from DashAI.back.job.converter_job import ConverterJob
 from DashAI.back.job.dataset_job import DatasetJob
 from DashAI.back.job.explainer_job import ExplainerJob
 from DashAI.back.job.explorer_job import ExplorerJob
+
+# Forecasting job
+from DashAI.back.job.forecasting_job import ForecastingJob
 from DashAI.back.job.generative_job import GenerativeJob
 from DashAI.back.job.model_job import ModelJob
 from DashAI.back.job.pipeline_job import PipelineJob
@@ -113,6 +135,10 @@ from DashAI.back.metrics.classification.log_loss import LogLoss
 from DashAI.back.metrics.classification.precision import Precision
 from DashAI.back.metrics.classification.recall import Recall
 from DashAI.back.metrics.classification.roc_auc import ROCAUC
+
+# Forecasting metrics
+from DashAI.back.metrics.forecasting.mape import MAPE
+from DashAI.back.metrics.forecasting.smape import SMAPE
 from DashAI.back.metrics.regression.explained_variance import ExplainedVariance
 from DashAI.back.metrics.regression.mae import MAE
 from DashAI.back.metrics.regression.median_absolute_error import MedianAbsoluteError
@@ -122,6 +148,18 @@ from DashAI.back.metrics.regression.rmse import RMSE
 from DashAI.back.metrics.translation.bleu import Bleu
 from DashAI.back.metrics.translation.chrf import Chrf
 from DashAI.back.metrics.translation.ter import Ter
+
+# Forecasting models
+from DashAI.back.models.forecasting.prophet_model import ProphetModel
+from DashAI.back.models.forecasting.sklearn_multistep_forecaster import (
+    SklearnMultiStepForecaster,
+)
+from DashAI.back.models.forecasting.statsmodels_arima_model import (
+    StatsmodelsARIMAModel,
+)
+from DashAI.back.models.forecasting.statsmodels_sarimax_model import (
+    StatsmodelsSARIMAXModel,
+)
 
 # Models
 from DashAI.back.models.hugging_face.deberta_v3_transformer import DebertaV3Transformer
@@ -180,6 +218,9 @@ from DashAI.back.models.scikit_learn.linear_regression import LinearRegression
 from DashAI.back.models.scikit_learn.linearSVR import LinearSVR
 from DashAI.back.models.scikit_learn.logistic_regression import LogisticRegression
 from DashAI.back.models.scikit_learn.mlp_regression import MLPRegression
+from DashAI.back.models.scikit_learn.multi_output_regression import (
+    MultiOutputRegression,
+)
 from DashAI.back.models.scikit_learn.random_forest_classifier import (
     RandomForestClassifier,
 )
@@ -205,6 +246,9 @@ from DashAI.back.plugins.utils import get_available_plugins
 
 # Tasks
 from DashAI.back.tasks.controlnet_task import ControlNetTask
+
+# Forecasting task
+from DashAI.back.tasks.forecasting_task import ForecastingTask
 from DashAI.back.tasks.regression_task import RegressionTask
 from DashAI.back.tasks.tabular_classification_task import TabularClassificationTask
 from DashAI.back.tasks.text_classification_task import TextClassificationTask
@@ -233,6 +277,7 @@ def get_initial_components():
         TextClassificationTask,
         TranslationTask,
         RegressionTask,
+        ForecastingTask,
         TextToImageGenerationTask,
         TextToTextGenerationTask,
         ControlNetTask,
@@ -261,6 +306,11 @@ def get_initial_components():
         SDXLCannyControlNetModel,
         LogisticRegression,
         MLPRegression,
+        MultiOutputRegression,
+        ProphetModel,
+        SklearnMultiStepForecaster,
+        StatsmodelsARIMAModel,
+        StatsmodelsSARIMAXModel,
         RandomForestClassifier,
         RandomForestRegression,
         DistilBertTransformer,
@@ -285,6 +335,8 @@ def get_initial_components():
         Chrf,
         MSE,
         RMSE,
+        MAPE,
+        SMAPE,
         MAE,
         R2,
         MedianAbsoluteError,
@@ -300,6 +352,7 @@ def get_initial_components():
         ExplainerJob,
         ModelJob,
         ExplorerJob,
+        ForecastingJob,
         PredictJob,
         ConverterJob,
         DatasetJob,
@@ -309,6 +362,9 @@ def get_initial_components():
         KernelShap,
         PartialDependence,
         PermutationFeatureImportance,
+        ForecastDecomposition,
+        ForecastFeatureImportance,
+        ForecastUncertainty,
         # Explorers
         DescribeExplorer,
         ScatterPlotExplorer,
@@ -368,6 +424,8 @@ def get_initial_components():
         SMOTEConverter,
         SMOTEENNConverter,
         RandomUnderSamplerConverter,
+        TimeSeriesWindowConverter,
+        ExtendTimeSeriesConverter,
     ]
 
     # Obtener plugins instalados

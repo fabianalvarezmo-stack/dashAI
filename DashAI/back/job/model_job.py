@@ -183,6 +183,11 @@ class ModelJob(BaseJob):
                         prepared_dataset, model_session.output_columns[0]
                     )
 
+                    # Get temporal metadata for forecasting tasks
+                    temporal_metadata = None
+                    if model_session.task_name == "ForecastingTask":
+                        temporal_metadata = task.get_temporal_metadata()
+
                     splits = json.loads(model_session.splits)
                     prepared_dataset, splits = prepare_for_model_session(
                         dataset=prepared_dataset,
@@ -275,9 +280,20 @@ class ModelJob(BaseJob):
                     # Hyperparameter Tunning
                     plot_paths = []
                     if not run_optimizable_parameters:
-                        model.train(
-                            x["train"], y["train"], x["validation"], y["validation"]
-                        )
+                        # Forecasting models use fit() with temporal_metadata
+                        if model_session.task_name == "ForecastingTask":
+                            model.fit(
+                                x["train"],
+                                y["train"],
+                                temporal_metadata=temporal_metadata,
+                            )
+                        else:
+                            model.train(
+                                x["train"],
+                                y["train"],
+                                x["validation"],
+                                y["validation"],
+                            )
                     else:
                         optimizer.optimize(
                             model,

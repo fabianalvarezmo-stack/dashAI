@@ -22,6 +22,10 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getModelSessionById } from "../../api/modelSession";
+import {
+  formatScalarMetricsForChart,
+  isFiniteMetricValue,
+} from "../../utils/metricUtils";
 
 export function LiveMetricsChart({ run }) {
   const { t } = useTranslation("models");
@@ -47,17 +51,9 @@ export function LiveMetricsChart({ run }) {
       setData((prev) => {
         const next = structuredClone(prev);
 
-        const formattedTestMetrics = {};
-        for (const metricName in run.test_metrics) {
-          const value = run.test_metrics[metricName];
-          if (Array.isArray(value)) {
-            formattedTestMetrics[metricName] = value;
-          } else {
-            formattedTestMetrics[metricName] = [
-              { step: 1, value: value, timestamp: new Date().toISOString() },
-            ];
-          }
-        }
+        const formattedTestMetrics = formatScalarMetricsForChart(
+          run.test_metrics,
+        );
 
         next.TEST = {
           TRIAL: formattedTestMetrics,
@@ -140,17 +136,9 @@ export function LiveMetricsChart({ run }) {
 
           const next = structuredClone(prev);
 
-          const formattedTestMetrics = {};
-          for (const metricName in run.test_metrics) {
-            const value = run.test_metrics[metricName];
-            if (Array.isArray(value)) {
-              formattedTestMetrics[metricName] = value;
-            } else {
-              formattedTestMetrics[metricName] = [
-                { step: 1, value: value, timestamp: new Date().toISOString() },
-              ];
-            }
-          }
+          const formattedTestMetrics = formatScalarMetricsForChart(
+            run.test_metrics,
+          );
 
           next.TEST = {
             TRIAL: formattedTestMetrics,

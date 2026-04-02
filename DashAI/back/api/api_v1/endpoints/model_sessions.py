@@ -157,6 +157,15 @@ async def validate_columns(
     validation_response = {}
 
     try:
+        # For ForecastingTask, validate BEFORE prepare_for_task
+        # (column names change after prepare, so validate with originals)
+        if params.task_name == "ForecastingTask":
+            task.validate_dataset_for_task(
+                dataset=minimal_dataset,
+                dataset_name=dataset.name,
+                input_columns=inputs_names,
+                output_columns=outputs_names,
+            )
         task.prepare_for_task(
             dataset=minimal_dataset,
             input_columns=inputs_names,

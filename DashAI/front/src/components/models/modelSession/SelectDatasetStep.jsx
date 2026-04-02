@@ -16,7 +16,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { useTourContext } from "../tour/TourProvider";
 import { getDatasets as getDatasetsRequest } from "../../api/datasets";
 import { formatDate } from "../../utils";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 
 function SelectDatasetStep({ newExp, setNewExp, setNextEnabled }) {
   const { enqueueSnackbar } = useSnackbar();
