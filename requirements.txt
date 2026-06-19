@@ -49,3 +49,5 @@ torchmetrics
 pywebview
 openml
 oslo.concurrency
+cryptography
+kaggle
