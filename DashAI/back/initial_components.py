@@ -112,6 +112,7 @@ from DashAI.back.job.generative_job import GenerativeJob
 from DashAI.back.job.model_job import ModelJob
 from DashAI.back.job.pipeline_job import PipelineJob
 from DashAI.back.job.predict_job import PredictJob
+from DashAI.back.job.rag_job import RAGJob
 
 # Metrics
 from DashAI.back.metrics.classification.accuracy import Accuracy
@@ -172,6 +173,9 @@ from DashAI.back.models.hugging_face.opus_mt_es_en_transformer import (
 from DashAI.back.models.hugging_face.opus_mt_fr_en_transformer import (
     OpusMtFrEnTransformer,
 )
+from DashAI.back.models.hugging_face.phi_4_mini_instruct_model import (
+    Phi4MiniInstructModel,
+)
 from DashAI.back.models.hugging_face.pixart_sigma_model import PixArtSigmaModel
 from DashAI.back.models.hugging_face.qwen_model import QwenModel
 from DashAI.back.models.hugging_face.roberta_transformer import RobertaTransformer
@@ -209,6 +213,57 @@ from DashAI.back.models.hugging_face.xlm_roberta_transformer import (
 from DashAI.back.models.hugging_face.xlnet_transformer import XlnetTransformer
 from DashAI.back.models.lenet5_image_classifier import LeNet5ImageClassifier
 from DashAI.back.models.mlp_image_classifier import MLPImageClassifier
+from DashAI.back.models.RAG import RAGPipeline
+from DashAI.back.models.RAG.chunking_models import (
+    CharacterChunkModel,
+    RecursiveCharacterChunkModel,
+    TokenChunkModel,
+)
+from DashAI.back.models.RAG.embeddings.dense import (
+    BERTEmbedding,
+    DistilBERTEmbedding,
+    E5Embedding,
+    GemmaEmbedding,
+    HuggingFaceEmbedding,
+    InstructorEmbedding,
+    LaBSEmbedding,
+    OpenAIEmbedding,
+    RoBERTaEmbedding,
+    SentenceTransformerEmbedding,
+)
+from DashAI.back.models.RAG.prompts import (
+    CustomAugmentationPrompt,
+    CustomRAGGenerationPrompt,
+    DefaultAugmentationPrompt,
+    DefaultQARAGGenerationPrompt,
+    DefaultRAGGenerationPrompt,
+)
+from DashAI.back.models.RAG.retrievers.composite.mmr_reranker_retriever import (
+    MMRRerankerRetriever,
+)
+from DashAI.back.models.RAG.retrievers.composite.parallel_retriever import (
+    ParallelRetriever,
+)
+from DashAI.back.models.RAG.retrievers.composite.sequential_retriever import (
+    SequentialRetriever,
+)
+from DashAI.back.models.RAG.retrievers.dense.dense_embedding_retriever import (
+    DenseEmbeddingRetriever,
+)
+from DashAI.back.models.RAG.retrievers.sparse.bm25_retriever import (
+    BM25Retriever,
+    BM25VectorizerModel,
+)
+from DashAI.back.models.RAG.retrievers.sparse.tfidf_retriever import (
+    TFIDFRetriever,
+    TFIDFVectorizerModel,
+)
+from DashAI.back.models.remote_models.deepseek_text_to_text_generation_model import (
+    DeepSeekTextToTextGenerationModel,
+)
+from DashAI.back.models.remote_models.openai_text_to_text_generation_model import (
+    OpenAITextToTextGenerationModel,
+)
 from DashAI.back.models.resnet18_image_classifier import ResNet18ImageClassifier
 from DashAI.back.models.resnet50_image_classifier import ResNet50ImageClassifier
 from DashAI.back.models.scikit_learn.adaboost_classifier import AdaBoostClassifier
@@ -279,10 +334,11 @@ from DashAI.back.pipeline.train_node import Train
 
 # Plugins
 from DashAI.back.plugins.utils import get_available_plugins
-
-# Tasks
 from DashAI.back.tasks.controlnet_task import ControlNetTask
 from DashAI.back.tasks.image_classification_task import ImageClassificationTask
+
+# Tasks
+from DashAI.back.tasks.RAG_task import RAGTask
 from DashAI.back.tasks.regression_task import RegressionTask
 from DashAI.back.tasks.tabular_classification_task import TabularClassificationTask
 from DashAI.back.tasks.text_classification_task import TextClassificationTask
@@ -314,6 +370,7 @@ def get_initial_components():
         TextToImageGenerationTask,
         TextToTextGenerationTask,
         ControlNetTask,
+        RAGTask,
         ImageClassificationTask,
         # Models
         AdaBoostClassifier,
@@ -340,6 +397,8 @@ def get_initial_components():
         HistGradientBoostingClassifier,
         HistGradientBoostingRegression,
         KNeighborsClassifier,
+        QwenModel,
+        RAGPipeline,
         KNeighborsRegression,
         LassoRegression,
         LinearRegression,
@@ -379,6 +438,9 @@ def get_initial_components():
         StableDiffusionV3Model,
         StableDiffusionXLModel,
         StableDiffusionXLV1ControlNet,
+        OpenAITextToTextGenerationModel,
+        DeepSeekTextToTextGenerationModel,
+        Phi4MiniInstructModel,
         SVC,
         SVR,
         T5SmallTransformer,
@@ -433,6 +495,7 @@ def get_initial_components():
         DatasetJob,
         GenerativeJob,
         PipelineJob,
+        RAGJob,
         # Explainers
         KernelShap,
         PartialDependence,
@@ -495,6 +558,38 @@ def get_initial_components():
         SMOTEConverter,
         SMOTEENNConverter,
         RandomUnderSamplerConverter,
+        # RAG
+        RAGPipeline,
+        # Chunking Models
+        CharacterChunkModel,
+        RecursiveCharacterChunkModel,
+        TokenChunkModel,
+        # Encodings
+        OpenAIEmbedding,
+        HuggingFaceEmbedding,
+        SentenceTransformerEmbedding,
+        BERTEmbedding,
+        DistilBERTEmbedding,
+        RoBERTaEmbedding,
+        E5Embedding,
+        GemmaEmbedding,
+        InstructorEmbedding,
+        LaBSEmbedding,
+        # Prompts
+        DefaultRAGGenerationPrompt,
+        CustomRAGGenerationPrompt,
+        DefaultQARAGGenerationPrompt,
+        DefaultAugmentationPrompt,
+        CustomAugmentationPrompt,
+        # Retrievers
+        BM25Retriever,
+        BM25VectorizerModel,
+        TFIDFRetriever,
+        TFIDFVectorizerModel,
+        DenseEmbeddingRetriever,
+        MMRRerankerRetriever,
+        SequentialRetriever,
+        ParallelRetriever,
     ]
 
     # Obtener plugins instalados

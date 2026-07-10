@@ -1,0 +1,266 @@
+from typing import Dict, List
+
+from DashAI.back.core.schema_fields import (
+    BaseSchema,
+    bool_field,
+    enum_field,
+    schema_field,
+)
+from DashAI.back.core.utils import MultilingualString
+from DashAI.back.models.RAG.embeddings.dense._overflow_handler import (
+    AGGREGATE,
+    TRUNCATE,
+)
+from DashAI.back.models.RAG.embeddings.dense._sentence_transformer_embedding import (
+    _SentenceTransformerEmbedding,
+)
+from DashAI.back.models.RAG.embeddings.dense_embedding import DenseEmbedding
+
+ST_MODELS: Dict[str, dict] = {
+    "microsoft/harrier-oss-v1-270m": {
+        "languages": ["multi"],
+        "max_seq_length": 32768,
+        "pooling": "last_token",
+    },
+    "microsoft/harrier-oss-v1-0.6b": {
+        "languages": ["multi"],
+        "max_seq_length": 32768,
+        "pooling": "last_token",
+    },
+    "microsoft/harrier-oss-v1-27b": {
+        "languages": ["multi"],
+        "max_seq_length": 32768,
+        "pooling": "last_token",
+    },
+    "Qwen/Qwen3-Embedding-0.6B": {
+        "languages": ["multi"],
+        "max_seq_length": 32768,
+        "pooling": "mean",
+    },
+    "Qwen/Qwen3-Embedding-4B": {
+        "languages": ["multi"],
+        "max_seq_length": 32768,
+        "pooling": "mean",
+    },
+    "Qwen/Qwen3-Embedding-8B": {
+        "languages": ["multi"],
+        "max_seq_length": 32768,
+        "pooling": "mean",
+    },
+    "sentence-transformers/all-MiniLM-L6-v2": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+    "sentence-transformers/all-MiniLM-L12-v2": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+    "sentence-transformers/all-mpnet-base-v2": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+    "sentence-transformers/all-distilroberta-v1": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+    "sentence-transformers/multi-qa-mpnet-base-dot-v1": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+        "normalize_default": False,
+    },
+    "sentence-transformers/multi-qa-mpnet-base-cos-v1": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+    "sentence-transformers/multi-qa-distilbert-dot-v1": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+        "normalize_default": False,
+    },
+    "sentence-transformers/multi-qa-distilbert-cos-v1": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+    "sentence-transformers/multi-qa-MiniLM-L6-dot-v1": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+        "normalize_default": False,
+    },
+    "sentence-transformers/multi-qa-MiniLM-L6-cos-v1": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+    "sentence-transformers/msmarco-bert-base-dot-v5": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+        "normalize_default": False,
+    },
+    "sentence-transformers/msmarco-distilbert-dot-v5": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+        "normalize_default": False,
+    },
+    "sentence-transformers/msmarco-distilbert-base-tas-b": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+    "sentence-transformers/msmarco-distilbert-cos-v5": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+    "sentence-transformers/msmarco-MiniLM-L12-cos-v5": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+    "sentence-transformers/msmarco-MiniLM-L6-cos-v5": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+    "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2": {
+        "languages": [
+            "en", "es", "fr", "de", "it", "pt", "nl", "pl", "ca", "fi",
+            "ar", "zh", "ja", "ko", "ru", "tr", "hi", "sv", "da", "no",
+            "cs", "ro", "el", "he", "hu", "th", "vi", "id", "ms", "bg",
+            "hr", "sk", "sl", "sr", "uk", "et", "lv", "lt", "fa", "ur",
+            "mk", "af", "bn", "multi",
+        ],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+    "sentence-transformers/paraphrase-multilingual-mpnet-base-v2": {
+        "languages": [
+            "en", "es", "fr", "de", "it", "pt", "nl", "pl", "ca", "fi",
+            "ar", "zh", "ja", "ko", "ru", "tr", "hi", "sv", "da", "no",
+            "cs", "ro", "el", "he", "hu", "th", "vi", "id", "ms", "bg",
+            "hr", "sk", "sl", "sr", "uk", "et", "lv", "lt", "fa", "ur",
+            "mk", "af", "bn", "multi",
+        ],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+    "sentence-transformers/distiluse-base-multilingual-cased-v2": {
+        "languages": [
+            "en", "es", "fr", "de", "it", "pt", "nl", "pl", "ca", "fi",
+            "ar", "zh", "ja", "ko", "ru", "tr", "hi", "sv", "da", "no",
+            "cs", "ro", "el", "he", "hu", "th", "vi", "id", "ms", "bg",
+            "hr", "sk", "sl", "sr", "uk", "et", "lv", "lt", "fa", "ur",
+            "mk", "af", "bn", "multi",
+        ],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+    "sentence-transformers/distiluse-base-multilingual-cased-v1": {
+        "languages": [
+            "en", "es", "fr", "de", "it", "nl", "pt", "ar", "zh", "ja",
+            "ko", "pl", "ru", "tr", "multi",
+        ],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+    "sentence-transformers/allenai-specter": {
+        "languages": ["en"],
+        "max_seq_length": 512,
+        "pooling": "mean",
+    },
+}
+
+ST_MODEL_NAMES = list(ST_MODELS.keys())
+
+
+class SentenceTransformerEmbeddingSchema(BaseSchema):
+    model_name: schema_field(
+        enum_field(ST_MODEL_NAMES),
+        placeholder="microsoft/harrier-oss-v1-0.6b",
+        description=MultilingualString(
+            en="Sentence Transformer model for embedding generation.",
+            es="Modelo Sentence Transformer para generación de embeddings.",
+        ),
+    )  # type: ignore
+
+    overflow_strategy: schema_field(
+        enum_field([TRUNCATE, AGGREGATE]),
+        placeholder=TRUNCATE,
+        description=MultilingualString(
+            en="Strategy for chunks exceeding model max sequence length.",
+            es="Estrategia para fragmentos que exceden la longitud máxima del modelo.",
+        ),
+    )  # type: ignore
+
+    normalize: schema_field(
+        bool_field(),
+        placeholder=True,
+        description=MultilingualString(
+            en="Whether to L2-normalize the output embeddings.",
+            es="Si normalizar con L2 los embeddings de salida.",
+        ),
+    )  # type: ignore
+
+    device: schema_field(
+        enum_field(["cpu", "cuda"]),
+        placeholder="cpu",
+        description=MultilingualString(
+            en="Device to run the model on.",
+            es="Dispositivo para ejecutar el modelo.",
+        ),
+    )  # type: ignore
+
+
+class SentenceTransformerEmbedding(DenseEmbedding):
+    SCHEMA = SentenceTransformerEmbeddingSchema
+    FLAGS: list[str] = ["FAMILY:sentence_transformer", "huggingface"]
+    DISPLAY_NAME: str = MultilingualString(
+        en="Sentence Transformer Embedding",
+        es="Embedding Sentence Transformer",
+    )
+    DESCRIPTION: str = MultilingualString(
+        en="Dense embeddings using Sentence Transformer models with mean pooling and L2 normalization.",
+        es="Embeddings densos usando modelos Sentence Transformer con mean pooling y normalización L2.",
+    )
+
+    def __init__(self, **kwargs):
+        self.params = self.validate_and_transform(kwargs)
+        model_name = self.params["model_name"]
+        device = self.params["device"]
+        normalize = self.params["normalize"]
+        overflow_strategy = self.params.get("overflow_strategy", "truncate")
+        model_info = ST_MODELS[model_name]
+        pooling = model_info.get("pooling", "mean")
+        self._embedding = _SentenceTransformerEmbedding(
+            model_name=model_name,
+            device=device,
+            model_max_length=model_info["max_seq_length"],
+            overflow_strategy=overflow_strategy,
+            normalize=normalize if model_info.get("normalize_default", True) else normalize,
+            pooling=pooling,
+        )
+
+    def load(self):
+        self._embedding.load()
+
+    def encode(self, text: str):
+        return self._embedding.encode(text)
+
+    def batch_encode(self, texts: List[str]):
+        return self._embedding.batch_encode(texts)
+
+    def save(self):
+        pass
+
+    def train(self, **kwargs):
+        return

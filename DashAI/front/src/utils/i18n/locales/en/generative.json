@@ -26,7 +26,7 @@
     "showLess": "Show less",
     "readMore": "Read more",
     "generativeModule": "Generative Module",
-    "createNewSession": "Create a New Session",
+    "createNewSession": "Create a new session",
     "createNewSessionDescription": "Pick a model, configure its parameters, and start chatting.",
     "configureSession": "Configure session",
     "modelHasNoParameters": "This model has no configurable parameters.",
@@ -39,7 +39,7 @@
     "noSessionsFound": "No sessions found",
     "parameterChangeEvent": "Parameters updated: <1></1>",
     "parameterChangeHistory": "Parameter change history for the current session",
-    "searchSessions": "Search Sessions",
+    "searchSessions": "Search sessions",
     "selectGenerativeTask": "Select a generative task to start a new session",
     "selectModel": "Select a model",
     "selectModelAndConfigureParameters": "Select a model and configure its parameters.",
@@ -57,11 +57,377 @@
     "attachMedia": "Attach media",
     "attachMediaToContinue": "Attach media to continue",
     "noInputAvailable": "No input available for this task",
-    "selectModelCrumb": "Select Model"
+    "selectModelCrumb": "Select Model",
+    "ragTask": "RAG - Retrieval Augmented Generation",
+    "ragTaskDescription": "Upload documents and chat with them using retrieval-augmented generation."
   },
   "message": {
     "sessionCreatedSuccess": "Session successfully created.",
     "sessionDeleted": "Session deleted successfully",
     "sessionUpdated": "Session updated successfully"
+  },
+  "rag": {
+    "setup": {
+      "title": "Create RAG session",
+      "subtitle": "Provide basic information, select documents, and configure the components for your RAG session.",
+      "sessionDetails": "Session Details",
+      "sessionName": "Session Name *",
+      "sessionNamePlaceholder": "e.g., Product Documentation RAG",
+      "sessionNameDuplicate": "This session name already exists",
+      "sessionNameDuplicateAlert": "A session with this name already exists. Please use a different name.",
+      "description": "Description (Optional)",
+      "descriptionPlaceholder": "Describe the purpose of this RAG session...",
+      "selectDocuments": "Select documents",
+      "selectDocumentsDescription": "Upload new documents or select from existing ones to be used for RAG.",
+      "chunkingStrategy": "Chunking strategy",
+      "retrieverModel": "Retriever Model",
+      "promptTemplate": "Prompt Template",
+      "languageModel": "Language Model (LLM)",
+      "cancel": "Cancel",
+      "saveSession": "Save session",
+      "openDocumentsLibrary": "Open documents library"
+    },
+    "validation": {
+      "nameRequired": "Session name is required",
+      "nameUnique": "Session name must be unique",
+      "documentsRequired": "At least one document must be selected",
+      "chunkingRequired": "Chunking model must be configured",
+      "retrieverRequired": "Retriever model must be configured",
+      "generatorRequired": "Generator model must be configured",
+      "generatorInvalid": "Generator configuration is invalid (check context window)",
+      "promptRequired": "Prompt template must be selected"
+    },
+    "messages": {
+      "success": "RAG Session created successfully"
+    },
+    "chunking": {
+      "description": "Select how your documents will be split into chunks for retrieval.",
+      "presets": {
+        "small": {
+          "label": "Small chunks"
+        },
+        "paragraph": {
+          "label": "Paragraph length"
+        },
+        "page": {
+          "label": "Page chunk"
+        },
+        "large": {
+          "label": "Large sections"
+        },
+        "chunkSizeFormat": "{{chars}} characters ≈ {{tokens}} tokens",
+        "custom": {
+          "label": "Custom chunking model",
+          "description": "Advanced configuration applied"
+        }
+      },
+      "advancedButton": "Open advanced configuration"
+    },
+    "retriever": {
+      "description": "Select your retrieval paradigm. The retriever will search through your documents and return the most relevant chunks.",
+      "paradigmLabel": "Retrieval paradigm",
+      "keywordLabel": "Keyword",
+      "semanticLabel": "Semantic",
+      "hybridLabel": "Hybrid",
+      "hybridDescription": "BM25 + Harrier 0.6B",
+      "advancedApplied": "Advanced configuration applied",
+      "topKLabel": "Number of chunks (Top K)",
+      "topKCardDescription": "Chunks",
+      "advancedTopK": "Advanced Top K: {{topK}}",
+      "advancedButton": "Open advanced configuration",
+      "modifyFromAdvanced": "Top K must be modified from the advanced configuration view",
+      "explanations": {
+        "SparseRetriever": "Best for specific keyword and ID search. Useful for finding exact matches in documents.",
+        "DenseRetriever": "Contextual search that understands meaning. Great for finding semantically similar content but may miss specific keywords or IDs.",
+        "HybridRetriever": "Combines keyword and contextual search for balanced performance across different query types."
+      }
+    },
+    "composite": {
+      "addChild": "Add retriever node",
+      "removeNode": "Remove node",
+      "configureNode": "Configure node",
+      "selectModel": "Select retriever model",
+      "parameters": "Parameters",
+      "simpleGroup": "Simple retrievers",
+      "keywordGroup": "Keyword retrievers",
+      "denseGroup": "Dense retrievers",
+      "embeddingGroup": "Embedding retrievers",
+      "hybridGroup": "Hybrid",
+      "hybridDescription": "BM25 + HuggingFace multilingual embeddings",
+      "compositeGroup": "Composite retrievers",
+      "nestedCompositeNote": "This is a composite retriever. Its children can be configured in the tree below.",
+      "allChunks": "All chunks",
+      "selectedChunks": "Selected chunks",
+      "retrieverDescription": "Choose a retriever to configure its parameters. Keyword retrievers (BM25, TF-IDF) find documents by term frequency. Embedding retrievers capture semantic meaning with dense vectors. Composite retrievers chain multiple retrievers together, sequentially or in parallel.",
+      "compositeInstructions": "Click the + button to add a child retriever to this composite. Click on a retriever card to edit its parameters or choose another model."
+    },
+    "generator": {
+      "description": "Select the language model that will generate responses based on the retrieved context and your prompts.",
+      "modelLabel": "Generator model",
+      "advancedApplied": "Advanced configuration applied",
+      "selectModel": "Select language model",
+      "selectModelPlaceholder": "e.g., GPT-4, Claude, Llama",
+      "modelInfo": "Model:",
+      "advancedButton": "Open advanced configuration"
+    },
+    "prompt": {
+      "description": "Select a prompt template that defines how the retrieved context and chat messages are combined to generate responses.",
+      "availablePrompts": "Available prompts",
+      "openPrompts": "Open prompt library",
+      "promptLabel": "Prompt",
+      "selectTemplate": "Select prompt template",
+      "selectTemplatePlaceholder": "e.g., Default Prompt, Custom Instruction",
+      "selectedTemplate": "Selected prompt template:",
+      "newPromptButton": "New prompt",
+      "defaultGenerationPrompt": "Default Generation Prompt",
+      "defaultQAGenerationPrompt": "Default Q&A Generation Prompt",
+      "createNewPrompt": "Create new prompt",
+      "language": "Language",
+      "collapse": "Collapse",
+      "expand": "Expand",
+      "descriptionToggle": "Description",
+      "languages": {
+        "en": "English",
+        "es": "Español",
+        "pt": "Português"
+      }
+    },
+    "promptView": {
+      "type": "Type",
+      "language": "Language",
+      "languageNotAvailable": "Language not available",
+      "languageNone": "No language",
+      "noContent": "No template content",
+      "close": "Close",
+      "templateContent": "Template content",
+      "untitledPrompt": "Prompt",
+      "table": {
+        "id": "ID",
+        "name": "Name",
+        "type": "Type",
+        "language": "Language",
+        "created": "Created",
+        "edited": "Edited",
+        "actions": "Actions",
+        "viewPrompt": "View prompt",
+        "currentPrompts": "Current prompts",
+        "choosePrompt": "Choose or customize your prompt to define the model's behavior.",
+        "newPrompt": "New Prompt"
+      }
+    },
+    "documents": {
+      "uploadButton": "Upload documents",
+      "emptyUploadText": "Upload your document(s)",
+      "table": {
+        "id": "ID",
+        "name": "Name",
+        "type": "Type",
+        "created": "Created",
+        "lastModified": "Last Modified",
+        "actions": "Actions",
+        "preview": "Preview",
+        "delete": "Delete",
+        "addDocument": "Add new document",
+        "currentDocuments": "Current documents",
+        "noDocumentsAvailable": "No documents available.",
+        "emptyUploadText": "Upload your document(s)",
+        "unknownType": "Unknown"
+      }
+    },
+    "summary": {
+      "title": "RAG session",
+      "descriptionPlaceholder": "No description available",
+      "createdLabel": "Created",
+      "openChatButton": "Open RAG session chat",
+      "detailedConfig": "Detailed configuration",
+      "chunkingModel": "Chunking model",
+      "retrieverModel": "Retriever Model",
+      "generationModel": "Generation model",
+      "promptSelected": "Prompt selected",
+      "promptName": "Name:",
+      "promptTemplate": "Template:",
+      "noPrompt": "No prompt configured",
+      "sessionNotFound": "Session not found",
+      "loading": "Loading session data...",
+      "apiKeyCopied": "API key copied to clipboard",
+      "failedToCopyApiKey": "Failed to copy API key",
+      "noParameters": "No parameters",
+      "viewDetails": "View details",
+      "parameterDetails": "Parameter details",
+      "completeConfig": "Complete parameter configuration:",
+      "close": "Close",
+      "sessionName": "Session Name",
+      "sessionDescription": "Session Description",
+      "parameterDetailTitle": "{{component}} - {{param}}",
+      "edit": "Edit",
+      "save": "Save",
+      "cancel": "Cancel",
+      "sessionUpdated": "Session updated successfully",
+      "failedToUpdateSession": "Failed to update session"
+    },
+    "newPrompt": {
+      "title": "Create a new prompt",
+      "description": "Prompt template defines how the chunks (pieces of documents) and chat messages are integrated to generate responses. Customize the prompt to tailor the behavior of your RAG sessions.",
+      "placeholdersInfo": "Use {chunks} to represent where the retrieved document chunks will be inserted, and {input} for the user message.",
+      "nameLabel": "Prompt Name",
+      "nameRequired": "Prompt name is required",
+      "promptLabel": "Prompt",
+      "promptPlaceholder": "Here you can modify the prompt, for example:\nEach user message is added as {input}\nThe sources are added as {chunks}",
+      "cancel": "Cancel",
+      "save": "Save",
+      "unsavedChanges": "You have unsaved changes. Are you sure you want to cancel?",
+      "success": "Prompt created successfully!",
+      "error": "Failed to create prompt",
+      "languageLabel": "Language (optional)"
+    },
+    "advanced": {
+      "chunkingTitle": "Advanced chunking configuration",
+      "retrieverTitle": "Advanced retriever configuration",
+      "generatorTitle": "Advanced generator configuration",
+      "promptTitle": "Advanced prompt configuration",
+      "close": "Close",
+      "done": "Done",
+      "noDescription": "No description available",
+      "promptTemplate": "Prompt Template",
+      "promptInfo": "Advanced configuration for prompts is typically managed through the prompt templates interface. You can create custom prompts or modify existing ones there."
+    },
+    "rightPanel": {
+      "title": "RAG basics",
+      "subtitle": "Retrieval-Augmented Generation (RAG) helps the model answer using your documents.",
+      "howItWorksTitle": "How it works",
+      "howItWorks": {
+        "step1": "Select the documents you want the assistant to use.",
+        "step2": "Documents are split into smaller chunks (chunking) to make retrieval efficient.",
+        "step3": "A retriever finds the most relevant chunks for your question.",
+        "step4": "The LLM generates an answer using those chunks and the selected prompt template."
+      },
+      "settingsTitle": "What each setting does",
+      "settings": {
+        "documents": {
+          "title": "Documents",
+          "point1": "Your documents are the knowledge base: the assistant can only use what it can retrieve from them.",
+          "point2": "Upload clear, well-structured files (PDF, TXT, etc.) for best results.",
+          "point3": "Currently, only text-based documents are supported. Images, audio, and video are not yet supported."
+        },
+        "chunking": {
+          "title": "Chunking",
+          "point1": "Chunking splits documents into smaller pieces that can be searched.",
+          "point2": "Too small chunks: retrieval can miss context and answers may feel fragmented.",
+          "point3": "Too large chunks: retrieval can bring extra noise and answers may be slower (more tokens).",
+          "point4": "Overlap helps keep context between chunks, but increases repetition."
+        },
+        "retriever": {
+          "title": "Retriever (Sparse vs Dense)",
+          "point1": "The retriever decides which chunks are sent to the LLM.",
+          "point2": "Sparse (keyword-based): great for exact terms like IDs, product names, or code; usually fast.",
+          "point3": "Sparse limitation: struggles with synonyms and heavily paraphrased questions.",
+          "point4": "Dense (semantic): better for natural language and paraphrases; searches by meaning.",
+          "point5": "Dense limitation: can return ‘similar’ but not exact matches, and may be slower."
+        },
+        "llm": {
+          "title": "Language Model (LLM)",
+          "point1": "The LLM writes the final answer using the retrieved chunks.",
+          "point2": "Larger models usually answer better, but can be slower and costlier.",
+          "point3": "If you need speed, start with a smaller model and iterate."
+        },
+        "prompt": {
+          "title": "Prompt template",
+          "point1": "Prompts control the tone, format, and what the model should focus on.",
+          "point2": "If answers are too long/short or lack structure, try another template or refine the prompt."
+        }
+      },
+      "tipsTitle": "Practical tips",
+      "tips": {
+        "tip1": "If answers miss context, try larger chunks or more overlap.",
+        "tip2": "If answers feel too generic, try smaller chunks or adjust the retriever model.",
+        "tip3": "Choose a prompt template that matches your domain and tone."
+      }
+    },
+    "common": {
+      "loading": "Loading..."
+    },
+    "chunkingConfig": {
+      "configureTitle": "Configure Chunking Model",
+      "modelLabel": "Chunking Model"
+    },
+    "generatorConfig": {
+      "configureTitle": "Configure Generator Model (LLM)",
+      "modelLabel": "Generator Model"
+    },
+    "retrieverConfig": {
+      "modelLabel": "Retriever model"
+    },
+    "breadcrumbs": {
+      "generative": "Generative",
+      "rag": "RAG",
+      "documents": "Documents",
+      "prompts": "Prompts",
+      "goBack": "Go back",
+      "sessionSuffix": "session"
+    },
+    "placeholders": {
+      "title": "Required Placeholders",
+      "insert": "Insert {{placeholder}}"
+    },
+    "documentPreview": {
+      "title": "Preview Document",
+      "noPreview": "No preview available for this file type.",
+      "pdfPreview": "PDF Preview"
+    },
+    "paramsPanel": {
+      "title": "RAG Parameters",
+      "save": "Save",
+      "failedToLoad": "Failed to load RAG session",
+      "updated": "RAG parameters updated",
+      "failedToUpdate": "Failed to update RAG parameters"
+    }
+  },
+  "validation": {
+    "contextSpace": "With your current configuration you have space for your sources (chunks) and {{availableChars}} characters for your message.",
+    "insufficientContextTitle": "Insufficient context window",
+    "insufficientContextDescription": "The selected model doesn't have enough context to handle the current Chunk Size and Top K settings. Please reduce the Chunk Size, the number of results (Top K), or select a model with a larger context window.",
+    "apiKeyMissingTitle": "API key required",
+    "apiKeyMissingDescription": "This model requires an API key to function. Open Advanced Configuration to add your API key."
+  },
+  "documentReferences": {
+    "modalTitle": "Document references",
+    "fallbackTitle": "Document {{id}}",
+    "chunksCount_one": "This document provided {{count}} chunk for this response:",
+    "chunksCount_other": "This document provided {{count}} chunks for this response:",
+    "chunkLabel": "Chunk {{position}}",
+    "close": "Close"
+  },
+  "sourcesDisplay": {
+    "viewSources": "View message sources",
+    "provided": "provided",
+    "chunk_one": "chunk",
+    "chunk_other": "chunks",
+    "viewChunks": "View chunks"
+  },
+  "documentsBar": {
+    "title": "Documents",
+    "documentCount_one": "{{count}} document",
+    "documentCount_other": "{{count}} documents",
+    "inCurrentSession": " in current session",
+    "available": " available",
+    "addDocuments": "Add documents",
+    "searchPlaceholder": "Search documents",
+    "detailedView": "See detailed view",
+    "noDocumentsFound": "No documents found",
+    "noDocumentsInSession": "No documents in this session",
+    "noDocumentsAvailable": "No documents available",
+    "uploadDocuments": "Upload your document(s)",
+    "failedFetch": "Failed to fetch documents",
+    "successUpload_one": "Successfully uploaded {{count}} document",
+    "successUpload_other": "Successfully uploaded {{count}} documents",
+    "failedUpload": "Failed to upload document(s)"
+  },
+  "ragPromptsPage": {
+    "title": "RAG prompts",
+    "description": "Manage prompts for your RAG sessions: view all available prompts and create new ones to improve your AI interactions."
+  },
+  "ragDocumentsPage": {
+    "title": "RAG documents",
+    "description": "Manage documents for your RAG sessions: view existing documents and upload new ones to enhance your AI knowledge base."
   }
 }

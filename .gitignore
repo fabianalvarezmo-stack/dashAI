@@ -183,6 +183,10 @@ dvclive
 # MacOS
 *.DS_Store
 
+.prettierrc
+
+*.ipynb
+*.pkl
 job_queue.db-shm
 job_queue.db-wal
 
@@ -202,3 +206,8 @@ docs/node_modules/
 !docs/docs/build/**
 !docs/i18n/**/build/
 !docs/i18n/**/build/**
+
+**/csv-train.arrow
+**/dataset_info.json
+
+/RAG_benchmark

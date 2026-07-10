@@ -111,7 +111,23 @@ class GenerativeJob(BaseJob):
         component_registry = di["component_registry"]
         session_factory = di["session_factory"]
         config = di["config"]
-        # (Lazy imports removed to avoid duplicate and unused imports warnings)
+
+        from DashAI.back.job.rag_job import RAGJob
+        from DashAI.back.tasks.RAG_task import RAGTask
+
+        with session_factory() as db:
+            process = db.get(
+                GenerativeProcess, self.kwargs.get("generative_process_id")
+            )
+            if process is not None:
+                session = db.get(GenerativeSession, process.session_id)
+                if session is not None:
+                    task_class = component_registry[session.task_name]["class"]
+                    if issubclass(task_class, RAGTask):
+                        rag_job = RAGJob(**self.kwargs)
+                        rag_job.run()
+                        return
+
         model = None
         generative_process = None
         with session_factory() as db:
